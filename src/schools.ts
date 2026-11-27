@@ -4,4 +4,5 @@ export const schools: Record<string, number> = {
   event: 2,
   makeup: 1,
   pet: 8,
+  wellness: 9,
 };
