@@ -10,7 +10,7 @@ export interface CustomerRow extends RowDataPacket {
   zip: string | null;
 }
 
-/** One row per student who has ever enrolled in a course at the given school. */
+/** One row per student with at least one valid enrollment in a course at the given school. */
 export const getCustomersBySchool = async (schoolId: number): Promise<CustomerRow[]> => {
   const [rows] = await pool.execute<CustomerRow[]>(
     `SELECT
@@ -26,7 +26,10 @@ export const getCustomersBySchool = async (schoolId: number): Promise<CustomerRo
        SELECT 1
        FROM enrollments e
        JOIN courses co ON co.id = e.course_id
-       WHERE e.student_id = s.id AND co.school_id = ?
+       WHERE e.student_id = s.id
+         AND co.school_id = ?
+         -- exclude withdrawn (W), on hold (H), and transferred (T); NULL means active
+         AND (e.status IS NULL OR e.status NOT IN ('W', 'H', 'T'))
      )
      ORDER BY s.id`,
     [schoolId],
