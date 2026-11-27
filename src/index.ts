@@ -3,6 +3,7 @@ import { basicAuth } from './auth.js';
 import { config } from './config.js';
 import { toCsv } from './csv.js';
 import { pool } from './db.js';
+import { hashEmail, hashName, hashPhone } from './hash.js';
 import { schools } from './schools.js';
 import { getCustomersBySchool } from './students.js';
 
@@ -25,10 +26,17 @@ app.get('/lists/:schoolSlug.csv', async (req, res) => {
 
   const customers = await getCustomersBySchool(schoolId);
 
-  // Google Ads Customer Match column headers
+  // Google Ads Customer Match column headers; Country and Zip must not be hashed
   const csv = toCsv(
     [ 'Email', 'Phone', 'First Name', 'Last Name', 'Country', 'Zip' ],
-    customers.map(c => [ c.email?.trim() || null, c.phone, c.firstName.trim(), c.lastName.trim(), c.country, c.zip?.trim() || null ]),
+    customers.map(c => [
+      hashEmail(c.email),
+      hashPhone(c.phone),
+      hashName(c.firstName),
+      hashName(c.lastName),
+      c.country,
+      c.zip?.trim() || null,
+    ]),
   );
 
   res
