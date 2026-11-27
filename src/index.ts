@@ -15,7 +15,7 @@ app.get('/health', (_req, res) => {
 
 app.use(basicAuth(config.auth.username, config.auth.password));
 
-app.get('/lists/:schoolSlug', async (req, res) => {
+app.get('/lists/:schoolSlug.csv', async (req, res) => {
   const slug = String(req.params.schoolSlug);
   const schoolId = Object.hasOwn(schools, slug) ? schools[slug] : undefined;
   if (schoolId === undefined) {
