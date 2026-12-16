@@ -10,16 +10,28 @@ const required = (name: string): string => {
   return value;
 };
 
+export interface DbConfig {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  caBase64: string | undefined;
+}
+
+const dbConfig = (prefix: string): DbConfig => ({
+  host: required(`${prefix}_HOST`),
+  port: Number(process.env[`${prefix}_PORT`] ?? 3306),
+  database: required(`${prefix}_DATABASE`),
+  user: required(`${prefix}_USERNAME`),
+  password: required(`${prefix}_PASSWORD`),
+  caBase64: process.env[`${prefix}_SERVER_CA_BASE64`],
+});
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
-  db: {
-    host: required('DB_HOST'),
-    port: Number(process.env.DB_PORT ?? 3306),
-    database: required('DB_DATABASE'),
-    user: required('DB_USERNAME'),
-    password: required('DB_PASSWORD'),
-    caBase64: process.env.DB_SERVER_CA_BASE64,
-  },
+  crmDb: dbConfig('CRM_DB'),
+  leadsDb: dbConfig('LEADS_DB'),
   auth: {
     username: required('AUTH_USERNAME'),
     password: required('AUTH_PASSWORD'),

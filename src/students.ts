@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2';
-import { pool } from './db.js';
+import { crmPool } from './db.js';
 
 export interface CustomerRow extends RowDataPacket {
   email: string | null;
@@ -12,7 +12,7 @@ export interface CustomerRow extends RowDataPacket {
 
 /** One row per student with at least one valid enrollment in a course at the given school. */
 export const getCustomersBySchool = async (schoolId: number): Promise<CustomerRow[]> => {
-  const [rows] = await pool.execute<CustomerRow[]>(
+  const [rows] = await crmPool.execute<CustomerRow[]>(
     `SELECT
        s.email_address AS email,
        s.E164 AS phone,

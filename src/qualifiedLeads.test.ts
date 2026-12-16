@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { getQualifiedLeads, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
+
+const now = new Date('2026-12-16T12:00:00-05:00');
+
+const request = (created: string, overrides: Partial<LeadRequest> = {}): LeadRequest => ({
+  leadId: created,
+  email: 'a@example.com',
+  phone: null,
+  countryCode: 'CA',
+  gclid: null,
+  created,
+  ...overrides,
+});
+
+test('a single request does not qualify', () => {
+  assert.deepEqual(getQualifiedLeads([ request('2026-12-01T10:00:00') ], now), []);
+});
+
+test('the second request is the conversion, even when there is a third', () => {
+  const result = getQualifiedLeads([
+    request('2026-10-01T10:00:00', { gclid: 'one', phone: '+16135551234' }),
+    request('2026-12-01T10:00:00', { email: 'A@Example.com ' }),
+    request('2026-12-05T10:00:00', { gclid: 'three', phone: '+16135559999' }),
+  ], now);
+  assert.equal(result.length, 1);
+  assert.equal(result[0]?.leadId, '2026-12-01T10:00:00');
+  assert.equal(result[0]?.qualifiedAt, '2026-12-01T10:00:00-05:00');
+  assert.equal(result[0]?.gclid, 'one');
+  assert.equal(result[0]?.phone, '+16135551234');
+});
+
+test('only the second request has to be within 90 days', () => {
+  const count = (...dates: string[]) => getQualifiedLeads(dates.map(d => request(d)), now).length;
+  assert.equal(count('2020-01-01T10:00:00', '2026-09-18T14:00:00'), 1);
+  assert.equal(count('2020-01-01T10:00:00', '2026-09-17T10:00:00'), 0);
+  // a recent third request doesn't bring back an old second one
+  assert.equal(count('2020-01-01T10:00:00', '2020-02-01T10:00:00', '2026-12-01T10:00:00'), 0);
+});
+
+test('the repeat request is the earliest one at least 24 hours after the first', () => {
+  const ids = (...dates: string[]) => getQualifiedLeads(dates.map(d => request(d)), now).map(l => l.leadId);
+  assert.deepEqual(ids('2026-12-01T10:00:00', '2026-12-02T09:59:59'), []);
+  assert.deepEqual(ids('2026-12-01T10:00:00', '2026-12-02T10:00:00'), [ '2026-12-02T10:00:00' ]);
+  assert.deepEqual(
+    ids('2026-12-01T10:00:00', '2026-12-01T10:02:00', '2026-12-05T10:00:00', '2026-12-09T10:00:00'),
+    [ '2026-12-05T10:00:00' ],
+  );
+});
+
+test('a gclid from an ignored quick repeat is still used', () => {
+  const result = getQualifiedLeads([
+    request('2026-12-01T10:00:00', { gclid: 'one' }),
+    request('2026-12-01T10:02:00', { gclid: 'two' }),
+    request('2026-12-05T10:00:00'),
+  ], now);
+  assert.equal(result[0]?.gclid, 'two');
+});
+
+test('the gclid comes from the second request, falling back to the first', () => {
+  const gclid = (first: string | null, second: string | null) => getQualifiedLeads([
+    request('2026-01-01T10:00:00', { gclid: first }),
+    request('2026-12-01T10:00:00', { gclid: second }),
+  ], now)[0]?.gclid;
+  assert.equal(gclid('one', 'two'), 'two');
+  assert.equal(gclid('one', null), 'one');
+  assert.equal(gclid(null, null), null);
+});
+
+test('Toronto offsets follow daylight saving time', () => {
+  assert.equal(withTorontoOffset('2026-07-01T10:00:00'), '2026-07-01T10:00:00-04:00');
+  assert.equal(withTorontoOffset('2026-03-08T01:59:59'), '2026-03-08T01:59:59-05:00');
+  assert.equal(withTorontoOffset('2026-03-08T03:00:00'), '2026-03-08T03:00:00-04:00');
+  assert.equal(withTorontoOffset('2026-11-01T00:59:59'), '2026-11-01T00:59:59-04:00');
+  assert.equal(withTorontoOffset('2026-11-01T02:00:00'), '2026-11-01T02:00:00-05:00');
+});
+
+test('phone numbers need a known country code', () => {
+  assert.equal(leadPhone('+44 20 7946 0958', 'GB'), '+442079460958');
+  assert.equal(leadPhone('(613) 555-1234', 'CA'), '+16135551234');
+  assert.equal(leadPhone('1-613-555-1234', 'US'), '+16135551234');
+  assert.equal(leadPhone('020 7946 0958', 'GB'), null);
+  assert.equal(leadPhone(null, 'CA'), null);
+});

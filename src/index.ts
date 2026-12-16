@@ -2,9 +2,11 @@ import express from 'express';
 import { basicAuth } from './auth.js';
 import { config } from './config.js';
 import { toCsv } from './csv.js';
-import { pool } from './db.js';
+import { crmPool, leadsPool } from './db.js';
 import { hashEmail, hashName, hashPhone } from './hash.js';
-import { schools } from './schools.js';
+import { getLeadRequestsBySchool } from './leads.js';
+import { getQualifiedLeads } from './qualifiedLeads.js';
+import { leadSchoolNames, schools } from './schools.js';
 import { getCustomersBySchool } from './students.js';
 
 const app = express();
@@ -14,7 +16,10 @@ app.get('/health', (_req, res) => {
   res.send('ok');
 });
 
-app.use(basicAuth(config.auth.username, config.auth.password));
+// Login can be skipped for local development, but never on Vercel
+if (process.env.VERCEL || process.env.NODE_ENV !== 'develop') {
+  app.use(basicAuth(config.auth.username, config.auth.password));
+}
 
 app.get('/lists/:schoolSlug.csv', async (req, res) => {
   const slug = String(req.params.schoolSlug);
@@ -46,6 +51,31 @@ app.get('/lists/:schoolSlug.csv', async (req, res) => {
     .send(csv);
 });
 
+/** Offline conversions: people who requested a brochure again, at least 24 hours later, in the last 90 days */
+app.get('/conversions/qualified-leads/:schoolSlug.csv', async (req, res) => {
+  const slug = String(req.params.schoolSlug);
+  const schoolName = Object.hasOwn(leadSchoolNames, slug) ? leadSchoolNames[slug] : undefined;
+  if (schoolName === undefined) {
+    res.status(404).send('Unknown school');
+    return;
+  }
+
+  const leads = getQualifiedLeads(await getLeadRequestsBySchool(schoolName), new Date());
+
+  // Columns are mapped to fields in Google Ads Data Manager; only Email and Phone Number are hashed
+  const csv = toCsv(
+    [ 'Email', 'Phone Number', 'Google Click ID', 'Conversion Time', 'Order ID' ],
+    leads.map(l => [ hashEmail(l.email), hashPhone(l.phone), l.gclid, l.qualifiedAt, l.leadId ]),
+  );
+
+  res
+    .type('text/csv; charset=utf-8')
+    .set('Content-Disposition', `attachment; filename="${slug}-qualified-leads.csv"`)
+    .set('X-Total-Count', String(leads.length))
+    .set('Cache-Control', 'no-store')
+    .send(csv);
+});
+
 // Vercel imports the default export; only listen on a port when running locally.
 if (!process.env.VERCEL) {
   const server = app.listen(config.port, () => {
@@ -54,7 +84,7 @@ if (!process.env.VERCEL) {
 
   const shutdown = (): void => {
     server.close(() => {
-      void pool.end().then(() => process.exit(0));
+      void Promise.all([ crmPool.end(), leadsPool.end() ]).then(() => process.exit(0));
     });
   };
   process.on('SIGTERM', shutdown);

@@ -1,0 +1,97 @@
+import { normalizePhone } from './hash.js';
+
+export interface LeadRequest {
+  /** UUID */
+  leadId: string;
+  email: string;
+  phone: string | null;
+  countryCode: string | null;
+  gclid: string | null;
+  /** America/Toronto local time, YYYY-MM-DDTHH:mm:ss */
+  created: string;
+}
+
+export interface QualifiedLead {
+  /** The repeat request's lead ID */
+  leadId: string;
+  email: string;
+  /** E.164 */
+  phone: string | null;
+  gclid: string | null;
+  /** Time of the repeat request, ISO 8601 with UTC offset */
+  qualifiedAt: string;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WINDOW_MS = 90 * DAY_MS;
+/** Sooner repeats are likely resubmitted forms or the same visit, not renewed interest. */
+const MIN_GAP_MS = DAY_MS;
+
+const torontoOffset = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', timeZoneName: 'longOffset' });
+
+/** Add the UTC offset to a Toronto local time. */
+export const withTorontoOffset = (local: string): string => {
+  // Reading the time as EST lands on the correct side of both DST changes
+  const parts = torontoOffset.formatToParts(new Date(`${local}-05:00`));
+  const offset = parts.find(p => p.type === 'timeZoneName')?.value.replace('GMT', '');
+  return `${local}${offset}`;
+};
+
+/** Leads can hold free-form numbers, so only accept those whose country code is known. */
+export const leadPhone = (phone: string | null, countryCode: string | null): string | null => {
+  const trimmed = phone?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.startsWith('+')) {
+    return normalizePhone(trimmed);
+  }
+  const digits = trimmed.replace(/\D/gu, '');
+  if ((countryCode === 'US' || countryCode === 'CA') && /^1?[2-9]\d{9}$/u.test(digits)) {
+    return `+1${digits.slice(-10)}`;
+  }
+  return null;
+};
+
+/**
+ * One conversion for each person whose repeat request was made in the 90 days before `now`,
+ * however long ago the first one was. The repeat request is the earliest one made at least
+ * 24 hours after the first.
+ *
+ * Only data up to the repeat request is used, so a conversion stays identical each time
+ * Google re-imports the file, even if the person makes more requests later.
+ *
+ * @param requests every request made by the people being considered, oldest first
+ */
+export const getQualifiedLeads = (requests: LeadRequest[], now: Date): QualifiedLead[] => {
+  const byEmail = new Map<string, LeadRequest[]>();
+  for (const request of requests) {
+    const key = request.email.trim().toLowerCase();
+    const group = byEmail.get(key);
+    if (group) {
+      group.push(request);
+    } else {
+      byEmail.set(key, [ request ]);
+    }
+  }
+
+  const qualified: QualifiedLead[] = [];
+  for (const group of byEmail.values()) {
+    const times = group.map(r => Date.parse(withTorontoOffset(r.created)));
+    const index = times.findIndex(time => time - times[0]! >= MIN_GAP_MS);
+    if (index === -1 || times[index]! < now.getTime() - WINDOW_MS) {
+      continue;
+    }
+    const repeat = group[index]!;
+    // newest first, so that the latest phone and gclid known at the time are used
+    const known = group.slice(0, index + 1).reverse();
+    qualified.push({
+      leadId: repeat.leadId,
+      email: repeat.email,
+      phone: known.map(r => leadPhone(r.phone, r.countryCode)).find(Boolean) ?? null,
+      gclid: known.map(r => r.gclid?.trim()).find(Boolean) ?? null,
+      qualifiedAt: withTorontoOffset(repeat.created),
+    });
+  }
+  return qualified;
+};
