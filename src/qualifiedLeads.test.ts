@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getQualifiedLeads, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
+import { getQualifiedLeads, leadIpAddress, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
 
 const now = new Date('2026-12-16T12:00:00-05:00');
 
@@ -10,6 +10,9 @@ const request = (created: string, overrides: Partial<LeadRequest> = {}): LeadReq
   phone: null,
   countryCode: 'CA',
   gclid: null,
+  gbraid: null,
+  wbraid: null,
+  ipAddress: null,
   created,
   ...overrides,
 });
@@ -66,6 +69,28 @@ test('the gclid comes from the second request, falling back to the first', () =>
   assert.equal(gclid('one', 'two'), 'two');
   assert.equal(gclid('one', null), 'one');
   assert.equal(gclid(null, null), null);
+});
+
+test('click IDs are never mixed between requests', () => {
+  const [ lead ] = getQualifiedLeads([
+    request('2026-12-01T10:00:00', { gclid: 'old' }),
+    request('2026-12-05T10:00:00', { wbraid: 'new' }),
+  ], now);
+  assert.equal(lead?.gclid, null);
+  assert.equal(lead?.wbraid, 'new');
+});
+
+test('IP addresses come from the repeat request and are withheld where Google asks', () => {
+  const [ lead ] = getQualifiedLeads([
+    request('2026-12-01T10:00:00', { ipAddress: '192.0.2.1' }),
+    request('2026-12-05T10:00:00', { ipAddress: '192.0.2.2' }),
+  ], now);
+  assert.equal(lead?.ipAddress, '192.0.2.2');
+  assert.equal(leadIpAddress('2001:db8::1', 'US'), '2001:db8::1');
+  assert.equal(leadIpAddress('192.0.2.1', 'GB'), null);
+  assert.equal(leadIpAddress('192.0.2.1', 'DE'), null);
+  assert.equal(leadIpAddress('192.0.2.1', null), null);
+  assert.equal(leadIpAddress('127.0.0.1', 'US'), null);
 });
 
 test('Toronto offsets follow daylight saving time', () => {

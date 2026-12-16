@@ -7,6 +7,9 @@ export interface LeadRequest {
   phone: string | null;
   countryCode: string | null;
   gclid: string | null;
+  gbraid: string | null;
+  wbraid: string | null;
+  ipAddress: string | null;
   /** America/Toronto local time, YYYY-MM-DDTHH:mm:ss */
   created: string;
 }
@@ -18,6 +21,9 @@ export interface QualifiedLead {
   /** E.164 */
   phone: string | null;
   gclid: string | null;
+  gbraid: string | null;
+  wbraid: string | null;
+  ipAddress: string | null;
   /** Time of the repeat request, ISO 8601 with UTC offset */
   qualifiedAt: string;
 }
@@ -26,6 +32,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = 90 * DAY_MS;
 /** Sooner repeats are likely resubmitted forms or the same visit, not renewed interest. */
 const MIN_GAP_MS = DAY_MS;
+
+/** EEA, UK, and Switzerland: Google doesn't support IP matching there and asks that IPs not be sent. */
+const NO_IP_COUNTRIES = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT',
+  'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH',
+]);
 
 const torontoOffset = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', timeZoneName: 'longOffset' });
 
@@ -52,6 +64,20 @@ export const leadPhone = (phone: string | null, countryCode: string | null): str
   }
   return null;
 };
+
+/** Null when the country is unknown or excluded. Facebook leads are stored with a placeholder of 127.0.0.1. */
+export const leadIpAddress = (ipAddress: string | null, countryCode: string | null): string | null => {
+  if (!ipAddress || ipAddress === '127.0.0.1' || !countryCode || NO_IP_COUNTRIES.has(countryCode)) {
+    return null;
+  }
+  return ipAddress;
+};
+
+const clickIds = (request: LeadRequest): Pick<QualifiedLead, 'gclid' | 'gbraid' | 'wbraid'> => ({
+  gclid: request.gclid?.trim() || null,
+  gbraid: request.gbraid?.trim() || null,
+  wbraid: request.wbraid?.trim() || null,
+});
 
 /**
  * One conversion for each person whose repeat request was made in the 90 days before `now`,
@@ -83,13 +109,18 @@ export const getQualifiedLeads = (requests: LeadRequest[], now: Date): Qualified
       continue;
     }
     const repeat = group[index]!;
-    // newest first, so that the latest phone and gclid known at the time are used
+    // newest first, so that the latest phone and click known at the time are used
     const known = group.slice(0, index + 1).reverse();
+    // Take all click IDs from one request: Google prefers gclid, so an old one would override a newer wbraid
+    const click = known.map(clickIds).find(c => c.gclid || c.gbraid || c.wbraid);
     qualified.push({
       leadId: repeat.leadId,
       email: repeat.email,
       phone: known.map(r => leadPhone(r.phone, r.countryCode)).find(Boolean) ?? null,
-      gclid: known.map(r => r.gclid?.trim()).find(Boolean) ?? null,
+      gclid: click?.gclid ?? null,
+      gbraid: click?.gbraid ?? null,
+      wbraid: click?.wbraid ?? null,
+      ipAddress: leadIpAddress(repeat.ipAddress, repeat.countryCode),
       qualifiedAt: withTorontoOffset(repeat.created),
     });
   }
