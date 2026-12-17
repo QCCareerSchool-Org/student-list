@@ -20,6 +20,8 @@ export const getLeadRequestsBySchool = async (schoolName: string): Promise<LeadR
        l.gbraid,
        l.wbraid,
        INET6_NTOA(l.ipAddress) AS ipAddress,
+       l.userAgent,
+       l.sessionAttributes,
        DATE_FORMAT(l.created, '%Y-%m-%dT%H:%i:%s') AS created
      FROM leads.leads l
      JOIN (

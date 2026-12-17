@@ -10,6 +10,9 @@ export interface LeadRequest {
   gbraid: string | null;
   wbraid: string | null;
   ipAddress: string | null;
+  userAgent: string | null;
+  /** Encoded details of the visit that began with the ad click */
+  sessionAttributes: string | null;
   /** America/Toronto local time, YYYY-MM-DDTHH:mm:ss */
   created: string;
 }
@@ -24,6 +27,8 @@ export interface QualifiedLead {
   gbraid: string | null;
   wbraid: string | null;
   ipAddress: string | null;
+  userAgent: string | null;
+  sessionAttributes: string | null;
   /** Time of the repeat request, ISO 8601 with UTC offset */
   qualifiedAt: string;
 }
@@ -73,10 +78,11 @@ export const leadIpAddress = (ipAddress: string | null, countryCode: string | nu
   return ipAddress;
 };
 
-const clickIds = (request: LeadRequest): Pick<QualifiedLead, 'gclid' | 'gbraid' | 'wbraid'> => ({
+const clickIds = (request: LeadRequest): Pick<QualifiedLead, 'gclid' | 'gbraid' | 'wbraid' | 'sessionAttributes'> => ({
   gclid: request.gclid?.trim() || null,
   gbraid: request.gbraid?.trim() || null,
   wbraid: request.wbraid?.trim() || null,
+  sessionAttributes: request.sessionAttributes?.trim() || null,
 });
 
 /**
@@ -113,6 +119,8 @@ export const getQualifiedLeads = (requests: LeadRequest[], now: Date): Qualified
     const known = group.slice(0, index + 1).reverse();
     // Take all click IDs from one request: Google prefers gclid, so an old one would override a newer wbraid
     const click = known.map(clickIds).find(c => c.gclid || c.gbraid || c.wbraid);
+    // Session attributes supplement the click ID, so they must describe the same click
+    const session = click ?? known.map(clickIds).find(c => c.sessionAttributes);
     qualified.push({
       leadId: repeat.leadId,
       email: repeat.email,
@@ -121,6 +129,8 @@ export const getQualifiedLeads = (requests: LeadRequest[], now: Date): Qualified
       gbraid: click?.gbraid ?? null,
       wbraid: click?.wbraid ?? null,
       ipAddress: leadIpAddress(repeat.ipAddress, repeat.countryCode),
+      userAgent: repeat.userAgent?.trim() || null,
+      sessionAttributes: session?.sessionAttributes ?? null,
       qualifiedAt: withTorontoOffset(repeat.created),
     });
   }

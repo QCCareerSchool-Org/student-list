@@ -64,7 +64,18 @@ app.get('/conversions/qualified-leads/:schoolSlug.csv', async (req, res) => {
 
   // Columns are mapped to fields in Google Ads Data Manager; only Email and Phone Number are hashed
   const csv = toCsv(
-    [ 'Email', 'Phone Number', 'Google Click ID', 'GBRAID', 'WBRAID', 'User IP Address', 'Conversion Time', 'Order ID' ],
+    [
+      'Email',
+      'Phone Number',
+      'Google Click ID',
+      'GBRAID',
+      'WBRAID',
+      'User IP Address',
+      'User Agent',
+      'Session Attributes',
+      'Conversion Time',
+      'Order ID',
+    ],
     leads.map(l => [
       hashEmail(l.email),
       hashPhone(l.phone),
@@ -72,6 +83,8 @@ app.get('/conversions/qualified-leads/:schoolSlug.csv', async (req, res) => {
       l.gbraid,
       l.wbraid,
       l.ipAddress,
+      l.userAgent,
+      l.sessionAttributes,
       l.qualifiedAt,
       l.leadId,
     ]),

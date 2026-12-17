@@ -13,6 +13,8 @@ const request = (created: string, overrides: Partial<LeadRequest> = {}): LeadReq
   gbraid: null,
   wbraid: null,
   ipAddress: null,
+  userAgent: null,
+  sessionAttributes: null,
   created,
   ...overrides,
 });
@@ -91,6 +93,28 @@ test('IP addresses come from the repeat request and are withheld where Google as
   assert.equal(leadIpAddress('192.0.2.1', 'DE'), null);
   assert.equal(leadIpAddress('192.0.2.1', null), null);
   assert.equal(leadIpAddress('127.0.0.1', 'US'), null);
+});
+
+test('the user agent comes from the repeat request', () => {
+  const userAgent = (second: string | null) => getQualifiedLeads([
+    request('2026-12-01T10:00:00', { userAgent: 'first' }),
+    request('2026-12-05T10:00:00', { userAgent: second }),
+  ], now)[0]?.userAgent;
+  assert.equal(userAgent('second'), 'second');
+  assert.equal(userAgent(null), null);
+});
+
+test('session attributes come from the same request as the click ID', () => {
+  const session = (first: Partial<LeadRequest>, second: Partial<LeadRequest>) => getQualifiedLeads([
+    request('2026-12-01T10:00:00', first),
+    request('2026-12-05T10:00:00', second),
+  ], now)[0]?.sessionAttributes;
+  assert.equal(session({ gclid: 'one', sessionAttributes: 's1' }, { gclid: 'two', sessionAttributes: 's2' }), 's2');
+  assert.equal(session({ gclid: 'one', sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's1');
+  assert.equal(session({ sessionAttributes: 's1' }, { gclid: 'two' }), null);
+  // without any click ID, the latest are used
+  assert.equal(session({ sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's2');
+  assert.equal(session({ sessionAttributes: 's1' }, {}), 's1');
 });
 
 test('Toronto offsets follow daylight saving time', () => {
