@@ -136,6 +136,7 @@ export const getSecondRequesters = (requests: LeadRequest[]): SecondRequester[] 
  * however long ago the first one was. The repeat request is the earliest one made at least
  * 24 hours after the first.
  *
+ * Click IDs and session attributes come only from the repeat request; the phone may come from an earlier one.
  * Only data up to the repeat request is used, so a conversion stays identical each time
  * Google re-imports the file, even if the person makes more requests later.
  *
@@ -149,22 +150,17 @@ export const getQualifiedLeads = (requests: LeadRequest[], now: Date): Qualified
       continue;
     }
     const repeat = group[index]!;
-    // newest first, so that the latest phone and click known at the time are used
+    // newest first, so that the latest phone known at the time is used
     const known = group.slice(0, index + 1).reverse();
-    // Take all click IDs from one request: Google prefers gclid, so an old one would override a newer wbraid
-    const click = known.map(clickIds).find(c => c.gclid || c.gbraid || c.wbraid);
-    // Session attributes supplement the click ID, so they must describe the same click
-    const session = click ?? known.map(clickIds).find(c => c.sessionAttributes);
     qualified.push({
       leadId: repeat.leadId,
       email: repeat.email,
       phone: known.map(r => leadPhone(r.phone, r.countryCode)).find(Boolean) ?? null,
-      gclid: click?.gclid ?? null,
-      gbraid: click?.gbraid ?? null,
-      wbraid: click?.wbraid ?? null,
+      // Clicks come only from the repeat request. An earlier request's click would only be tied to this one
+      // by email, and Google can match on the hashed email itself, so that's left to Google.
+      ...clickIds(repeat),
       ipAddress: leadIpAddress(repeat.ipAddress, repeat.countryCode),
       userAgent: repeat.userAgent?.trim() || null,
-      sessionAttributes: session?.sessionAttributes ?? null,
       qualifiedAt: withTorontoOffset(repeat.created),
     });
   }

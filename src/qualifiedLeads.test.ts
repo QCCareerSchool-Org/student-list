@@ -32,7 +32,7 @@ test('the second request is the conversion, even when there is a third', () => {
   assert.equal(result.length, 1);
   assert.equal(result[0]?.leadId, '2026-12-01T10:00:00');
   assert.equal(result[0]?.qualifiedAt, '2026-12-01T10:00:00-05:00');
-  assert.equal(result[0]?.gclid, 'one');
+  assert.equal(result[0]?.gclid, null);
   assert.equal(result[0]?.phone, '+16135551234');
 });
 
@@ -54,32 +54,25 @@ test('the repeat request is the earliest one at least 24 hours after the first',
   );
 });
 
-test('a gclid from an ignored quick repeat is still used', () => {
-  const result = getQualifiedLeads([
+test('click IDs come only from the repeat request', () => {
+  const clicks = (...requests: LeadRequest[]) => {
+    const [ lead ] = getQualifiedLeads(requests, now);
+    return [ lead?.gclid, lead?.gbraid, lead?.wbraid ];
+  };
+  assert.deepEqual(clicks(
     request('2026-12-01T10:00:00', { gclid: 'one' }),
-    request('2026-12-01T10:02:00', { gclid: 'two' }),
-    request('2026-12-05T10:00:00'),
-  ], now);
-  assert.equal(result[0]?.gclid, 'two');
-});
-
-test('the gclid comes from the second request, falling back to the first', () => {
-  const gclid = (first: string | null, second: string | null) => getQualifiedLeads([
-    request('2026-01-01T10:00:00', { gclid: first }),
-    request('2026-12-01T10:00:00', { gclid: second }),
-  ], now)[0]?.gclid;
-  assert.equal(gclid('one', 'two'), 'two');
-  assert.equal(gclid('one', null), 'one');
-  assert.equal(gclid(null, null), null);
-});
-
-test('click IDs are never mixed between requests', () => {
-  const [ lead ] = getQualifiedLeads([
+    request('2026-12-05T10:00:00', { gclid: ' two ' }),
+  ), [ 'two', null, null ]);
+  assert.deepEqual(clicks(
     request('2026-12-01T10:00:00', { gclid: 'old' }),
     request('2026-12-05T10:00:00', { wbraid: 'new' }),
-  ], now);
-  assert.equal(lead?.gclid, null);
-  assert.equal(lead?.wbraid, 'new');
+  ), [ null, null, 'new' ]);
+  // no fallback to the first request or to an ignored quick repeat
+  assert.deepEqual(clicks(
+    request('2026-12-01T10:00:00', { gclid: 'one', gbraid: 'b' }),
+    request('2026-12-01T10:02:00', { gclid: 'two' }),
+    request('2026-12-05T10:00:00'),
+  ), [ null, null, null ]);
 });
 
 test('IP addresses come from the repeat request and are withheld where Google asks', () => {
@@ -104,17 +97,15 @@ test('the user agent comes from the repeat request', () => {
   assert.equal(userAgent(null), null);
 });
 
-test('session attributes come from the same request as the click ID', () => {
+test('session attributes come only from the repeat request', () => {
   const session = (first: Partial<LeadRequest>, second: Partial<LeadRequest>) => getQualifiedLeads([
     request('2026-12-01T10:00:00', first),
     request('2026-12-05T10:00:00', second),
   ], now)[0]?.sessionAttributes;
   assert.equal(session({ gclid: 'one', sessionAttributes: 's1' }, { gclid: 'two', sessionAttributes: 's2' }), 's2');
-  assert.equal(session({ gclid: 'one', sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's1');
+  assert.equal(session({ gclid: 'one', sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's2');
   assert.equal(session({ sessionAttributes: 's1' }, { gclid: 'two' }), null);
-  // without any click ID, the latest are used
-  assert.equal(session({ sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's2');
-  assert.equal(session({ sessionAttributes: 's1' }, {}), 's1');
+  assert.equal(session({ sessionAttributes: 's1' }, {}), null);
 });
 
 test('second requesters include repeats of any age, one per person', () => {
