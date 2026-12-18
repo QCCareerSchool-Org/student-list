@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { hashEmail, hashName, hashPhone } from '../hash.js';
+import { hashEmail, hashName, hashPhone, normalizeZip } from '../hash.js';
 import { schools } from '../schools.js';
 import { getCustomersBySchool } from '../students.js';
 import { sendCsv } from './sendCsv.js';
@@ -26,7 +26,7 @@ export const customerList = async (req: Request, res: Response): Promise<void> =
       hashName(c.firstName),
       hashName(c.lastName),
       c.country,
-      c.zip?.trim() || null,
+      normalizeZip(c.zip, c.country),
     ]),
   );
 };
