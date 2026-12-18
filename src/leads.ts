@@ -37,3 +37,31 @@ export const getLeadRequestsBySchool = async (schoolName: string): Promise<LeadR
   );
   return rows;
 };
+
+/**
+ * Every brochure request to the given school from roughly the last `days` days, oldest first.
+ * A day's margin is added since created is Toronto local time and the server's may differ,
+ * so callers should apply the exact cutoff themselves.
+ */
+export const getRecentLeadRequestsBySchool = async (schoolName: string, days: number): Promise<LeadRequest[]> => {
+  const [rows] = await leadsPool.execute<LeadRequestRow[]>(
+    `SELECT
+       BIN_TO_UUID(l.leadId, 1) AS leadId,
+       l.emailAddress AS email,
+       l.telephoneNumber AS phone,
+       l.countryCode,
+       l.gclid,
+       l.gbraid,
+       l.wbraid,
+       INET6_NTOA(l.ipAddress) AS ipAddress,
+       l.userAgent,
+       l.sessionAttributes,
+       DATE_FORMAT(l.created, '%Y-%m-%dT%H:%i:%s') AS created
+     FROM leads.leads l
+     WHERE l.schoolName = ?
+       AND l.created >= NOW() - INTERVAL ? DAY
+     ORDER BY l.created, l.leadId`,
+    [schoolName, days + 1],
+  );
+  return rows;
+};

@@ -3,6 +3,7 @@ import { basicAuth } from './auth.js';
 import { config } from './config.js';
 import { crmPool, leadsPool } from './db.js';
 import { customerList } from './handlers/customerList.js';
+import { leadConversions } from './handlers/leadConversions.js';
 import { qualifiedLeadConversions } from './handlers/qualifiedLeadConversions.js';
 import { secondRequestList } from './handlers/secondRequestList.js';
 
@@ -21,6 +22,7 @@ if (process.env.VERCEL || process.env.NODE_ENV !== 'develop') {
 app.get('/lists/:schoolSlug.csv', customerList);
 app.get('/lists/students/:schoolSlug.csv', customerList);
 app.get('/lists/second-requests/:schoolSlug.csv', secondRequestList);
+app.get('/conversions/leads/:schoolSlug.csv', leadConversions);
 app.get('/conversions/qualified-leads/:schoolSlug.csv', qualifiedLeadConversions);
 
 // Vercel imports the default export; only listen on a port when running locally.

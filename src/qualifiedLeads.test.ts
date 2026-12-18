@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getQualifiedLeads, getSecondRequesters, leadIpAddress, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
+import { getLeadConversions, getQualifiedLeads, getSecondRequesters, leadIpAddress, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
 
 const now = new Date('2026-12-16T12:00:00-05:00');
 
@@ -137,6 +137,40 @@ test('second requesters get their latest known phone, even from after the repeat
     request('2026-12-09T10:00:00', { phone: '(613) 555-9999' }),
   ]);
   assert.equal(person?.phone, '+16135559999');
+});
+
+test('every lead in the last 90 days is a conversion', () => {
+  const ids = getLeadConversions([
+    request('2026-09-17T10:00:00'),
+    request('2026-09-18T14:00:00'),
+    request('2026-12-01T10:00:00'),
+    request('2026-12-01T10:02:00'),
+  ], now).map(l => l.leadId);
+  assert.deepEqual(ids, [ '2026-09-18T14:00:00', '2026-12-01T10:00:00', '2026-12-01T10:02:00' ]);
+});
+
+test('lead conversions use only their own request', () => {
+  const [ lead ] = getLeadConversions([
+    request('2026-12-01T10:00:00', {
+      phone: '(613) 555-1234',
+      gclid: ' g ',
+      sessionAttributes: 's',
+      ipAddress: '192.0.2.1',
+      userAgent: 'ua',
+    }),
+  ], now);
+  assert.deepEqual(lead, {
+    leadId: '2026-12-01T10:00:00',
+    email: 'a@example.com',
+    phone: '+16135551234',
+    gclid: 'g',
+    gbraid: null,
+    wbraid: null,
+    ipAddress: '192.0.2.1',
+    userAgent: 'ua',
+    sessionAttributes: 's',
+    createdAt: '2026-12-01T10:00:00-05:00',
+  });
 });
 
 test('Toronto offsets follow daylight saving time', () => {

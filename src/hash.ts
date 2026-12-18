@@ -39,6 +39,18 @@ export const normalizeName = (name: string | null): string | null => {
   return cleaned || null;
 };
 
+/**
+ * Zips are sent unhashed. US ZIP+4 codes are cut to their first five digits.
+ * Otherwise, anything but letters, digits and spaces is likely junk, so it's left out.
+ */
+export const normalizeZip = (zip: string | null, countryCode: string | null): string | null => {
+  let trimmed = zip?.trim();
+  if (countryCode === 'US' && trimmed) {
+    trimmed = /^(\d{5})-\d{0,4}$/u.exec(trimmed)?.[1] ?? trimmed;
+  }
+  return trimmed && /^[a-z0-9 ]+$/iu.test(trimmed) ? trimmed : null;
+};
+
 export const hashEmail = (email: string | null): string | null => hashOrNull(normalizeEmail(email));
 export const hashPhone = (phone: string | null): string | null => hashOrNull(normalizePhone(phone));
 export const hashName = (name: string | null): string | null => hashOrNull(normalizeName(name));

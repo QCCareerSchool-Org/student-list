@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { hashEmail, hashName, hashPhone, normalizeEmail, normalizeName, normalizePhone } from './hash.js';
+import { hashEmail, hashName, hashPhone, normalizeEmail, normalizeName, normalizePhone, normalizeZip } from './hash.js';
 
 const sha256 = (value: string): string => createHash('sha256').update(value, 'utf8').digest('hex');
 
@@ -51,6 +51,24 @@ test('names are trimmed and lowercased', () => {
   assert.equal(normalizeName('  Mary Ann '), 'mary ann');
   assert.equal(normalizeName('   '), null);
   assert.equal(normalizeName(null), null);
+});
+
+test('zips are trimmed and kept only if they are letters, digits and spaces', () => {
+  assert.equal(normalizeZip(' K1A 0B1 ', 'CA'), 'K1A 0B1');
+  assert.equal(normalizeZip('90210', 'US'), '90210');
+  assert.equal(normalizeZip('sw1a 1aa', 'GB'), 'sw1a 1aa');
+  assert.equal(normalizeZip('K1A-0B1', 'CA'), null);
+  assert.equal(normalizeZip('1000-001', 'PT'), null);
+  assert.equal(normalizeZip('N/A', 'US'), null);
+  assert.equal(normalizeZip('   ', 'US'), null);
+  assert.equal(normalizeZip(null, 'US'), null);
+});
+
+test('US ZIP+4 codes are cut to five digits', () => {
+  assert.equal(normalizeZip('90210-1234', 'US'), '90210');
+  assert.equal(normalizeZip(' 90210- ', 'US'), '90210');
+  assert.equal(normalizeZip('90210-1234', 'PR'), null);
+  assert.equal(normalizeZip('9021-1234', 'US'), null);
 });
 
 test('hashes are lowercase hex SHA-256 of the normalized value', () => {

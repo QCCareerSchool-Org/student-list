@@ -34,7 +34,9 @@ export interface QualifiedLead {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const WINDOW_MS = 90 * DAY_MS;
+/** How far back conversions are exported */
+export const WINDOW_DAYS = 90;
+const WINDOW_MS = WINDOW_DAYS * DAY_MS;
 /** Sooner repeats are likely resubmitted forms or the same visit, not renewed interest. */
 const MIN_GAP_MS = DAY_MS;
 
@@ -168,3 +170,29 @@ export const getQualifiedLeads = (requests: LeadRequest[], now: Date): Qualified
   }
   return qualified;
 };
+
+export interface LeadConversion extends Omit<QualifiedLead, 'qualifiedAt'> {
+  /** Time of the request, ISO 8601 with UTC offset */
+  createdAt: string;
+}
+
+/**
+ * One conversion for every request made in the 90 days before `now`, using only that request's own data.
+ *
+ * @param requests the requests being considered, oldest first
+ */
+export const getLeadConversions = (requests: LeadRequest[], now: Date): LeadConversion[] =>
+  requests
+    .filter(r => requestTime(r) >= now.getTime() - WINDOW_MS)
+    .map(r => {
+      const ids = clickIds(r);
+      return {
+        leadId: r.leadId,
+        email: r.email,
+        phone: leadPhone(r.phone, r.countryCode),
+        ...ids,
+        ipAddress: leadIpAddress(r.ipAddress, r.countryCode),
+        userAgent: r.userAgent?.trim() || null,
+        createdAt: withTorontoOffset(r.created),
+      };
+    });
