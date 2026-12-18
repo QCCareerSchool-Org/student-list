@@ -85,6 +85,50 @@ const clickIds = (request: LeadRequest): Pick<QualifiedLead, 'gclid' | 'gbraid' 
   sessionAttributes: request.sessionAttributes?.trim() || null,
 });
 
+/** Requests grouped by trimmed, lowercased email, keeping their order */
+const groupByEmail = (requests: LeadRequest[]): Map<string, LeadRequest[]> => {
+  const byEmail = new Map<string, LeadRequest[]>();
+  for (const request of requests) {
+    const key = request.email.trim().toLowerCase();
+    const group = byEmail.get(key);
+    if (group) {
+      group.push(request);
+    } else {
+      byEmail.set(key, [ request ]);
+    }
+  }
+  return byEmail;
+};
+
+const requestTime = (request: LeadRequest): number => Date.parse(withTorontoOffset(request.created));
+
+/** Index of the earliest request at least 24 hours after the first, or -1 */
+const repeatIndex = (group: LeadRequest[]): number => {
+  const first = requestTime(group[0]!);
+  return group.findIndex(r => requestTime(r) - first >= MIN_GAP_MS);
+};
+
+export interface SecondRequester {
+  /** Trimmed and lowercased */
+  email: string;
+  /** E.164 */
+  phone: string | null;
+}
+
+/**
+ * Everyone who has ever made a repeat request, as defined for getQualifiedLeads, for a Customer Match list.
+ * Unlike conversions, the latest known phone is used, even from after the repeat.
+ *
+ * @param requests every request made by the people being considered, oldest first
+ */
+export const getSecondRequesters = (requests: LeadRequest[]): SecondRequester[] =>
+  [ ...groupByEmail(requests) ]
+    .filter(([ , group ]) => repeatIndex(group) !== -1)
+    .map(([ email, group ]) => ({
+      email,
+      phone: [ ...group ].reverse().map(r => leadPhone(r.phone, r.countryCode)).find(Boolean) ?? null,
+    }));
+
 /**
  * One conversion for each person whose repeat request was made in the 90 days before `now`,
  * however long ago the first one was. The repeat request is the earliest one made at least
@@ -96,22 +140,10 @@ const clickIds = (request: LeadRequest): Pick<QualifiedLead, 'gclid' | 'gbraid' 
  * @param requests every request made by the people being considered, oldest first
  */
 export const getQualifiedLeads = (requests: LeadRequest[], now: Date): QualifiedLead[] => {
-  const byEmail = new Map<string, LeadRequest[]>();
-  for (const request of requests) {
-    const key = request.email.trim().toLowerCase();
-    const group = byEmail.get(key);
-    if (group) {
-      group.push(request);
-    } else {
-      byEmail.set(key, [ request ]);
-    }
-  }
-
   const qualified: QualifiedLead[] = [];
-  for (const group of byEmail.values()) {
-    const times = group.map(r => Date.parse(withTorontoOffset(r.created)));
-    const index = times.findIndex(time => time - times[0]! >= MIN_GAP_MS);
-    if (index === -1 || times[index]! < now.getTime() - WINDOW_MS) {
+  for (const group of groupByEmail(requests).values()) {
+    const index = repeatIndex(group);
+    if (index === -1 || requestTime(group[index]!) < now.getTime() - WINDOW_MS) {
       continue;
     }
     const repeat = group[index]!;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getQualifiedLeads, leadIpAddress, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
+import { getQualifiedLeads, getSecondRequesters, leadIpAddress, leadPhone, withTorontoOffset, type LeadRequest } from './qualifiedLeads.js';
 
 const now = new Date('2026-12-16T12:00:00-05:00');
 
@@ -115,6 +115,28 @@ test('session attributes come from the same request as the click ID', () => {
   // without any click ID, the latest are used
   assert.equal(session({ sessionAttributes: 's1' }, { sessionAttributes: 's2' }), 's2');
   assert.equal(session({ sessionAttributes: 's1' }, {}), 's1');
+});
+
+test('second requesters include repeats of any age, one per person', () => {
+  const result = getSecondRequesters([
+    request('2020-01-01T10:00:00', { email: 'old@example.com' }),
+    request('2020-02-01T10:00:00', { email: 'old@example.com' }),
+    request('2026-12-01T10:00:00'),
+    request('2026-12-05T10:00:00', { email: ' A@Example.com' }),
+    request('2026-12-09T10:00:00'),
+    request('2026-12-01T10:00:00', { email: 'quick@example.com' }),
+    request('2026-12-01T10:02:00', { email: 'quick@example.com' }),
+  ]);
+  assert.deepEqual(result.map(r => r.email), [ 'old@example.com', 'a@example.com' ]);
+});
+
+test('second requesters get their latest known phone, even from after the repeat', () => {
+  const [ person ] = getSecondRequesters([
+    request('2026-12-01T10:00:00', { phone: '+16135551234' }),
+    request('2026-12-05T10:00:00', { phone: 'not a phone' }),
+    request('2026-12-09T10:00:00', { phone: '(613) 555-9999' }),
+  ]);
+  assert.equal(person?.phone, '+16135559999');
 });
 
 test('Toronto offsets follow daylight saving time', () => {
