@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 // Normalization follows Google's Customer Match / Data Manager formatting rules.
 // Badly normalized values still upload fine but silently fail to match.
@@ -25,13 +26,18 @@ export const normalizeEmail = (email: string | null): string | null => {
   return local ? `${local}@${domain}` : null;
 };
 
-/** E.164 with the leading +, which is required when hashing. */
+/**
+ * E.164 with the leading +, which is required when hashing.
+ * Numbers that aren't valid for their country, such as truncated ones, are treated as missing.
+ * A leading 00, the international dialing prefix in most countries, is read as +.
+ */
 export const normalizePhone = (phone: string | null): string | null => {
   if (!phone) {
     return null;
   }
-  const digits = phone.replace(/\D/gu, '');
-  return /^[1-9]\d{6,14}$/u.test(digits) ? `+${digits}` : null;
+  const digits = phone.replace(/\D/gu, '').replace(/^00/u, '');
+  const parsed = parsePhoneNumberFromString(`+${digits}`);
+  return parsed?.isValid() ? parsed.number : null;
 };
 
 export const normalizeName = (name: string | null): string | null => {

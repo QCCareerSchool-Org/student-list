@@ -47,6 +47,23 @@ test('phones that cannot be E.164 are treated as missing', () => {
   assert.equal(normalizePhone('1234567890123456'), null);
 });
 
+test('a leading 00, the international dialing prefix, is read as +', () => {
+  assert.equal(normalizePhone('0033 6 12 34 56 78'), '+33612345678');
+  assert.equal(normalizePhone('00 44 20 7946 0958'), '+442079460958');
+  assert.equal(normalizePhone('0016135551234'), '+16135551234');
+});
+
+test('phones that are not valid for their country are treated as missing', () => {
+  assert.equal(normalizePhone('+1308'), null);
+  assert.equal(normalizePhone('+1308555'), null);
+  assert.equal(normalizePhone('+1 308 555 12'), null);
+  assert.equal(normalizePhone('+1 123 456 7890'), null);
+  assert.equal(normalizePhone('+1 555 555 1234'), null);
+  assert.equal(normalizePhone('+44 20 7946 095'), null);
+  assert.equal(normalizePhone('+1 308 234 5678'), '+13082345678');
+  assert.equal(normalizePhone('+61 412 345 678'), '+61412345678');
+});
+
 test('names are trimmed and lowercased', () => {
   assert.equal(normalizeName('  Mary Ann '), 'mary ann');
   assert.equal(normalizeName('   '), null);

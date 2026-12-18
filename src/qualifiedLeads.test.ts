@@ -177,5 +177,7 @@ test('phone numbers need a known country code', () => {
   assert.equal(leadPhone('(613) 555-1234', 'CA'), '+16135551234');
   assert.equal(leadPhone('1-613-555-1234', 'US'), '+16135551234');
   assert.equal(leadPhone('020 7946 0958', 'GB'), null);
+  assert.equal(leadPhone('0033 6 12 34 56 78', 'BE'), '+33612345678');
+  assert.equal(leadPhone('06 12 34 56 78', 'BE'), null);
   assert.equal(leadPhone(null, 'CA'), null);
 });

@@ -62,12 +62,12 @@ export const leadPhone = (phone: string | null, countryCode: string | null): str
   if (!trimmed) {
     return null;
   }
-  if (trimmed.startsWith('+')) {
+  if (trimmed.startsWith('+') || trimmed.startsWith('00')) {
     return normalizePhone(trimmed);
   }
   const digits = trimmed.replace(/\D/gu, '');
-  if ((countryCode === 'US' || countryCode === 'CA') && /^1?[2-9]\d{9}$/u.test(digits)) {
-    return `+1${digits.slice(-10)}`;
+  if ((countryCode === 'US' || countryCode === 'CA') && /^1?\d{10}$/u.test(digits)) {
+    return normalizePhone(`+1${digits.slice(-10)}`);
   }
   return null;
 };
